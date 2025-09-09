@@ -6,7 +6,7 @@
 #include <random>
 #include <cassert>
 
-#include "halo2_types.h"
+#include "halo2_host_types.h"
 
 // Test configuration
 const int NUM_THREADS = 256;

@@ -6,7 +6,7 @@
 #include <random>
 #include <iomanip>
 
-#include "halo2_types.h"
+#include "halo2_host_types.h"
 
 // Benchmark configuration
 const int BENCHMARK_SIZE = 10000;
