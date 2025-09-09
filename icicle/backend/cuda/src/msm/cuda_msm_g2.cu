@@ -33,6 +33,9 @@ __global__ void msm_g2_bucket_kernel(
     int tid = blockIdx.x * blockDim.x + threadIdx.x;
     int stride = blockDim.x * gridDim.x;
     
+    // Use stride to avoid unused variable warning
+    (void)stride;
+    
     // Initialize buckets
     for (int i = tid; i < num_buckets; i += stride) {
         // For basic types, initialize to zero
@@ -98,7 +101,7 @@ MSMResult msm_g2_cuda(
     int bit_offset = 0;
     
     // Calculate kernel parameters first
-    int num_threads = config.num_threads_per_block;
+    int num_threads = config.num_threads;
     int num_blocks = (num_points + num_threads - 1) / num_threads;
     
     // Allocate device memory
@@ -160,7 +163,8 @@ MSMResult msm_g2_cuda(
     if (err != cudaSuccess) goto cleanup;
     
     // Copy result back to host
-    err = cudaMemcpyAsync(&result.result, d_result, result_size, cudaMemcpyDeviceToHost, config.stream);
+    G2Point result_point;
+    err = cudaMemcpyAsync(&result_point, d_result, result_size, cudaMemcpyDeviceToHost, config.stream);
     if (err != cudaSuccess) goto cleanup;
     
     // Synchronize if not async

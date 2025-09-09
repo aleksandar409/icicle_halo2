@@ -161,6 +161,9 @@ cudaError_t ntt_cuda(
     int num_threads = config.num_threads_per_block;
     int num_blocks = (n + num_threads - 1) / num_threads;
     
+    // Use num_blocks to avoid unused variable warning
+    (void)num_blocks;
+    
     // Allocate device memory
     Field* d_data;
     Field* d_twiddles;
@@ -245,14 +248,15 @@ NTTResult ntt_cuda_wrapper(
 ) {
     NTTResult result;
     result.success = false;
-    result.error_code = 0;
+    result.cuda_error = cudaSuccess;
     
     cudaError_t err = ntt_cuda(data, n, root, inverse, config);
     
     if (err == cudaSuccess) {
         result.success = true;
+        result.cuda_error = cudaSuccess;
     } else {
-        result.error_code = static_cast<int>(err);
+        result.cuda_error = err;
     }
     
     return result;

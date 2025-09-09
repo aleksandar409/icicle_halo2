@@ -29,6 +29,9 @@ __global__ void msm_bucket_kernel(
     int tid = blockIdx.x * blockDim.x + threadIdx.x;
     int stride = blockDim.x * gridDim.x;
     
+    // Use stride to avoid unused variable warning
+    (void)stride;
+    
     // Initialize buckets
     for (int i = tid; i < num_buckets; i += stride) {
         // For basic types, initialize to zero
@@ -89,12 +92,12 @@ MSMResult msm_cuda(
     result.success = false;
     
     // Calculate optimal parameters
-    int c = get_optimal_c(num_points);
-    int num_buckets = get_num_buckets(c);
+    int c = msm::get_optimal_c(num_points);
+    int num_buckets = msm::get_num_buckets(c);
     int bit_offset = 0;
     
     // Calculate kernel parameters first
-    int num_threads = config.num_threads_per_block;
+    int num_threads = config.num_threads;
     int num_blocks = (num_points + num_threads - 1) / num_threads;
     
     // Allocate device memory
@@ -156,7 +159,8 @@ MSMResult msm_cuda(
     if (err != cudaSuccess) goto cleanup;
     
     // Copy result back to host
-    err = cudaMemcpyAsync(&result.result, d_result, result_size, cudaMemcpyDeviceToHost, config.stream);
+    Point result_point;
+    err = cudaMemcpyAsync(&result_point, d_result, result_size, cudaMemcpyDeviceToHost, config.stream);
     if (err != cudaSuccess) goto cleanup;
     
     // Synchronize if not async
@@ -175,18 +179,7 @@ cleanup:
     return result;
 }
 
-// Helper functions
-int get_optimal_c(int num_points) {
-    // Simple heuristic for optimal bucket size
-    if (num_points < 1000) return 8;
-    if (num_points < 10000) return 10;
-    if (num_points < 100000) return 12;
-    return 14;
-}
-
-int get_num_buckets(int c) {
-    return 1 << c;
-}
+// Helper functions are now defined in the header file
 
 // Explicit template instantiations for common types
 template MSMResult msm_cuda<int, int>(const int* scalars, const int* points, int num_points, const MSMConfig& config);
