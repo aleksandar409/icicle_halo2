@@ -161,9 +161,6 @@ cudaError_t ntt_cuda(
     int num_threads = config.num_threads_per_block;
     int num_blocks = (n + num_threads - 1) / num_threads;
     
-    // Use num_blocks to avoid unused variable warning
-    (void)num_blocks;
-    
     // Allocate device memory
     Field* d_data;
     Field* d_twiddles;

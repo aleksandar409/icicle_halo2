@@ -48,9 +48,9 @@ target_link_libraries(icicle_backend_cuda_halo2
     ${CUDA_LIBRARIES}
 )
 
-# Set CUDA compiler flags to avoid linking issues
+# Set CUDA compiler flags to avoid linking issues and suppress warnings
 set_target_properties(icicle_backend_cuda_halo2 PROPERTIES
-    CUDA_NVCC_FLAGS "-O3 -use_fast_math -lineinfo --device-link"
+    CUDA_NVCC_FLAGS "-O3 -use_fast_math -lineinfo --device-link -Xptxas=-w"
 )
 
 # Install target

@@ -29,9 +29,6 @@ __global__ void msm_bucket_kernel(
     int tid = blockIdx.x * blockDim.x + threadIdx.x;
     int stride = blockDim.x * gridDim.x;
     
-    // Use stride to avoid unused variable warning
-    (void)stride;
-    
     // Initialize buckets
     for (int i = tid; i < num_buckets; i += stride) {
         // For basic types, initialize to zero
