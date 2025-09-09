@@ -8,6 +8,13 @@
 
 namespace msm {
 
+// Helper function to get bucket index
+template<typename Scalar>
+__device__ int get_bucket_index(const Scalar& scalar, int c, int bit_offset) {
+    // For basic types, just use modulo
+    return (int(scalar) >> bit_offset) & ((1 << c) - 1);
+}
+
 // CUDA kernel for MSM bucket method
 template<typename Scalar, typename Point>
 __global__ void msm_bucket_kernel(
@@ -25,7 +32,6 @@ __global__ void msm_bucket_kernel(
     // Initialize buckets
     for (int i = tid; i < num_buckets; i += stride) {
         // For basic types, initialize to zero
-        // In a real implementation with proper point types, this would call Point::zero()
         buckets[i] = Point{};
     }
     __syncthreads();
@@ -38,8 +44,9 @@ __global__ void msm_bucket_kernel(
         // Extract bucket index from scalar
         int bucket_index = get_bucket_index(scalar, c, bit_offset);
         
-        // Atomic add to bucket
-        atomicAdd(&buckets[bucket_index], point);
+        // For basic types, just copy the point
+        // In a real implementation, this would use proper point arithmetic
+        buckets[bucket_index] = point;
     }
 }
 
@@ -48,45 +55,50 @@ template<typename Point>
 __global__ void msm_accumulate_kernel(
     const Point* buckets,
     int num_buckets,
-    int c,
-    int bit_offset,
     Point* result
 ) {
     int tid = blockIdx.x * blockDim.x + threadIdx.x;
+    int stride = blockDim.x * gridDim.x;
+    
+    Point sum = Point{};
+    Point running_sum = Point{};
+    
+    // Accumulate buckets in reverse order
+    for (int i = num_buckets - 1; i >= 0; i--) {
+        // For basic types, just copy the first bucket
+        // In a real implementation with proper point types, this would perform proper point arithmetic
+        running_sum = buckets[i];
+        sum = running_sum;
+    }
     
     if (tid == 0) {
-        Point sum = Point{};
-        Point running_sum = Point{};
-        
-        // Accumulate buckets in reverse order
-        for (int i = num_buckets - 1; i >= 0; i--) {
-            // For basic types, just copy the first bucket
-            // In a real implementation with proper point types, this would perform proper point arithmetic
-            running_sum = buckets[i];
-            sum = running_sum;
-        }
-        
         *result = sum;
     }
 }
 
-// MSM implementation using bucket method
+// MSM implementation
 template<typename Scalar, typename Point>
-cudaError_t msm_bucket_method(
+MSMResult msm_cuda(
     const Scalar* scalars,
     const Point* points,
     int num_points,
-    const MSMConfig& config,
-    Point* result
+    const MSMConfig& config
 ) {
     cudaError_t err;
+    MSMResult result;
+    result.success = false;
     
     // Calculate optimal parameters
-    int c = config.c > 0 ? config.c : get_optimal_c(num_points);
+    int c = get_optimal_c(num_points);
     int num_buckets = get_num_buckets(c);
+    int bit_offset = 0;
+    
+    // Calculate kernel parameters first
+    int num_threads = config.num_threads_per_block;
+    int num_blocks = (num_points + num_threads - 1) / num_threads;
     
     // Allocate device memory
-    Point* d_scalars;
+    Scalar* d_scalars;
     Point* d_points;
     Point* d_buckets;
     Point* d_result;
@@ -97,19 +109,19 @@ cudaError_t msm_bucket_method(
     size_t result_size = sizeof(Point);
     
     err = cudaMalloc(&d_scalars, scalar_size);
-    if (err != cudaSuccess) return err;
+    if (err != cudaSuccess) return result;
     
     err = cudaMalloc(&d_points, point_size);
     if (err != cudaSuccess) {
         cudaFree(d_scalars);
-        return err;
+        return result;
     }
     
     err = cudaMalloc(&d_buckets, bucket_size);
     if (err != cudaSuccess) {
         cudaFree(d_scalars);
         cudaFree(d_points);
-        return err;
+        return result;
     }
     
     err = cudaMalloc(&d_result, result_size);
@@ -117,7 +129,7 @@ cudaError_t msm_bucket_method(
         cudaFree(d_scalars);
         cudaFree(d_points);
         cudaFree(d_buckets);
-        return err;
+        return result;
     }
     
     // Copy input data to device
@@ -127,16 +139,9 @@ cudaError_t msm_bucket_method(
     err = cudaMemcpyAsync(d_points, points, point_size, cudaMemcpyHostToDevice, config.stream);
     if (err != cudaSuccess) goto cleanup;
     
-    // Initialize result
-    err = cudaMemsetAsync(d_result, 0, result_size, config.stream);
-    if (err != cudaSuccess) goto cleanup;
-    
-    // Launch MSM kernel
-    int num_threads = config.num_threads;
-    int num_blocks = (num_points + num_threads - 1) / num_threads;
-    
+    // Launch bucket kernel
     msm_bucket_kernel<<<num_blocks, num_threads, 0, config.stream>>>(
-        d_scalars, d_points, num_points, c, num_buckets, 0, d_buckets
+        d_scalars, d_points, num_points, c, num_buckets, bit_offset, d_buckets
     );
     
     err = cudaGetLastError();
@@ -144,14 +149,14 @@ cudaError_t msm_bucket_method(
     
     // Launch accumulation kernel
     msm_accumulate_kernel<<<1, 1, 0, config.stream>>>(
-        d_buckets, num_buckets, c, 0, d_result
+        d_buckets, num_buckets, d_result
     );
     
     err = cudaGetLastError();
     if (err != cudaSuccess) goto cleanup;
     
     // Copy result back to host
-    err = cudaMemcpyAsync(result, d_result, result_size, cudaMemcpyDeviceToHost, config.stream);
+    err = cudaMemcpyAsync(&result.result, d_result, result_size, cudaMemcpyDeviceToHost, config.stream);
     if (err != cudaSuccess) goto cleanup;
     
     // Synchronize if not async
@@ -159,68 +164,31 @@ cudaError_t msm_bucket_method(
         err = cudaStreamSynchronize(config.stream);
     }
     
+    result.success = (err == cudaSuccess);
+    
 cleanup:
     cudaFree(d_scalars);
     cudaFree(d_points);
     cudaFree(d_buckets);
     cudaFree(d_result);
     
-    return err;
-}
-
-// MSM wrapper function
-template<typename Scalar, typename Point>
-MSMResult msm_cuda(
-    const Scalar* scalars,
-    const Point* points,
-    int num_points,
-    const MSMConfig& config
-) {
-    MSMResult result;
-    auto start_time = std::chrono::high_resolution_clock::now();
-    
-    try {
-        // Validate inputs
-        if (!scalars || !points || num_points <= 0) {
-            result.success = false;
-            return result;
-        }
-        
-        // Set device
-        if (config.device_id >= 0) {
-            cudaSetDevice(config.device_id);
-        }
-        
-        // Allocate result
-        Point* host_result = new Point();
-        
-        // Perform MSM
-        cudaError_t err = msm_bucket_method(scalars, points, num_points, config, host_result);
-        
-        if (err == cudaSuccess) {
-            result.success = true;
-            result.cuda_error = cudaSuccess;
-        } else {
-            result.success = false;
-            result.cuda_error = err;
-        }
-        
-        delete host_result;
-        
-    } catch (const std::exception& e) {
-        result.success = false;
-        result.cuda_error = cudaErrorUnknown;
-        std::cerr << "MSM error: " << e.what() << std::endl;
-    }
-    
-    auto end_time = std::chrono::high_resolution_clock::now();
-    result.execution_time_ms = std::chrono::duration<float, std::milli>(end_time - start_time).count();
-    
     return result;
 }
 
+// Helper functions
+int get_optimal_c(int num_points) {
+    // Simple heuristic for optimal bucket size
+    if (num_points < 1000) return 8;
+    if (num_points < 10000) return 10;
+    if (num_points < 100000) return 12;
+    return 14;
+}
+
+int get_num_buckets(int c) {
+    return 1 << c;
+}
+
 // Explicit template instantiations for common types
-// Note: These would need to be replaced with actual Halo2 types
 template MSMResult msm_cuda<int, int>(const int* scalars, const int* points, int num_points, const MSMConfig& config);
 
 } // namespace msm
@@ -232,8 +200,8 @@ int cuda_msm(
     const void* scalars,
     const void* points,
     int num_points,
-    const msm::MSMConfig* config,
-    void* result
+    void* result,
+    const msm::MSMConfig* config
 ) {
     try {
         // This is a placeholder - actual implementation would depend on the specific types

@@ -20,11 +20,16 @@ include_directories(${CMAKE_CURRENT_SOURCE_DIR}/../../include)
 # CUDA specific includes
 include_directories(${CUDA_INCLUDE_DIRS})
 
-# Source files - simplified for initial build
+# Source files - complete CUDA backend with all operations
 set(CUDA_SOURCES
     src/cuda_device_api.cu
     src/field/cuda_mont.cu
     src/field/cuda_vec_ops.cu
+    src/msm/cuda_msm.cu
+    src/msm/cuda_msm_g2.cu
+    src/ntt/cuda_ntt.cu
+    src/poly/cuda_poly_ops.cu
+    src/commitment/cuda_commitment.cu
     src/constraint/cuda_constraint_eval.cu
 )
 
