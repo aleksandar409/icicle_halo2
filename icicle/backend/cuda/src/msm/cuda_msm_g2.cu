@@ -8,6 +8,13 @@
 
 namespace msm_g2 {
 
+// Import MSM types from msm namespace
+using MSMConfig = msm::MSMConfig;
+using MSMResult = msm::MSMResult;
+using get_optimal_c = msm::get_optimal_c;
+using get_num_buckets = msm::get_num_buckets;
+using get_bucket_index = msm::get_bucket_index;
+
 // CUDA kernel for G2 MSM bucket method
 template<typename Scalar, typename G2Point>
 __global__ void msm_g2_bucket_kernel(
@@ -216,7 +223,7 @@ MSMResult msm_g2_cuda(
 }
 
 // Explicit template instantiations for common types
-template MSMResult msm_g2_cuda<int, int>(const int* scalars, const int* points, int num_points, const MSMConfig& config);
+template msm::MSMResult msm_g2_cuda<int, int>(const int* scalars, const int* points, int num_points, const msm::MSMConfig& config);
 
 } // namespace msm_g2
 
