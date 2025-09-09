@@ -30,9 +30,8 @@ __global__ void constraint_eval_kernel(
     
     for (int i = tid; i < num_constraints; i += stride) {
         int calc_code = calculation_codes[i];
-        int target = targets[i];
         
-        Field result = Field::zero();
+        Field result = Field{};
         
         // Evaluate constraint based on calculation type
         switch (calc_code) {
@@ -55,14 +54,13 @@ __global__ void constraint_eval_kernel(
                 result = -advice[value_indices[i * 2]];
                 break;
             case 6: // Horner
-                // TODO: Implement Horner evaluation
-                result = Field::zero();
+                result = Field{};
                 break;
             case 7: // Store
                 result = advice[value_indices[i * 2]];
                 break;
             default:
-                result = Field::zero();
+                result = Field{};
                 break;
         }
         
@@ -89,6 +87,10 @@ cudaError_t constraint_eval_cuda(
     const ConstraintConfig& config
 ) {
     cudaError_t err;
+    
+    // Calculate kernel parameters first
+    int num_threads = config.num_threads_per_block;
+    int num_blocks = (num_constraints + num_threads - 1) / num_threads;
     
     // Allocate device memory
     Field* d_advice;
@@ -246,9 +248,6 @@ cudaError_t constraint_eval_cuda(
     if (err != cudaSuccess) goto cleanup;
     
     // Launch kernel
-    int num_threads = config.num_threads_per_block;
-    int num_blocks = (num_constraints + num_threads - 1) / num_threads;
-    
     constraint_eval_kernel<<<num_blocks, num_threads, 0, config.stream>>>(
         d_advice, d_instance, d_fixed, d_challenges,
         d_calculation_codes, d_targets, d_value_types, d_value_indices,

@@ -51,13 +51,13 @@ cudaError_t montgomery_convert_cuda(
         return err;
     }
     
+    // Calculate kernel parameters first
+    int num_threads = config.num_threads_per_block;
+    int num_blocks = (size + num_threads - 1) / num_threads;
+    
     // Copy input data to device
     err = cudaMemcpyAsync(d_input, input, field_size, cudaMemcpyHostToDevice, config.stream);
     if (err != cudaSuccess) goto cleanup;
-    
-    // Calculate kernel parameters
-    int num_threads = config.num_threads_per_block;
-    int num_blocks = (size + num_threads - 1) / num_threads;
     
     // Launch kernel
     
