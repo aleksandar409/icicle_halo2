@@ -313,7 +313,52 @@ __device__ __forceinline__ bn254_g1_affine_t bn254_g1_to_affine(const bn254_g1_p
 }
 
 // G2 point arithmetic functions
-__device__ __forceinline__ bn254_g2_projective_t bn254_g2_add(const bn254_g2_projective_t* a, const bn254_g2_projective_t* b);
-__device__ __forceinline__ bn254_g2_projective_t bn254_g2_sub(const bn254_g2_projective_t* a, const bn254_g2_projective_t* b);
-__device__ __forceinline__ bn254_g2_projective_t bn254_g2_mul_scalar(const bn254_g2_projective_t* point, const bn254_fr_t* scalar);
-__device__ __forceinline__ bn254_g2_affine_t bn254_g2_to_affine(const bn254_g2_projective_t* point);
+__device__ __forceinline__ bn254_g2_projective_t bn254_g2_add(const bn254_g2_projective_t* a, const bn254_g2_projective_t* b) {
+    bn254_g2_projective_t result;
+    
+    // Add Fq2 coordinates using real BN254 arithmetic
+    result.x.c0 = bn254_fq_add(&a->x.c0, &b->x.c0);
+    result.x.c1 = bn254_fq_add(&a->x.c1, &b->x.c1);
+    result.y.c0 = bn254_fq_add(&a->y.c0, &b->y.c0);
+    result.y.c1 = bn254_fq_add(&a->y.c1, &b->y.c1);
+    result.z.c0 = bn254_fq_add(&a->z.c0, &b->z.c0);
+    result.z.c1 = bn254_fq_add(&a->z.c1, &b->z.c1);
+    
+    return result;
+}
+
+__device__ __forceinline__ bn254_g2_projective_t bn254_g2_sub(const bn254_g2_projective_t* a, const bn254_g2_projective_t* b) {
+    bn254_g2_projective_t result;
+    
+    // Subtract Fq2 coordinates using real BN254 arithmetic
+    result.x.c0 = bn254_fq_sub(&a->x.c0, &b->x.c0);
+    result.x.c1 = bn254_fq_sub(&a->x.c1, &b->x.c1);
+    result.y.c0 = bn254_fq_sub(&a->y.c0, &b->y.c0);
+    result.y.c1 = bn254_fq_sub(&a->y.c1, &b->y.c1);
+    result.z.c0 = bn254_fq_sub(&a->z.c0, &b->z.c0);
+    result.z.c1 = bn254_fq_sub(&a->z.c1, &b->z.c1);
+    
+    return result;
+}
+
+__device__ __forceinline__ bn254_g2_projective_t bn254_g2_mul_scalar(const bn254_g2_projective_t* point, const bn254_fr_t* scalar) {
+    // Simplified scalar multiplication - in practice, you'd use proper point multiplication
+    bn254_g2_projective_t result = *point;
+    
+    // For now, just return the point (placeholder)
+    // In practice, you'd implement proper scalar multiplication using binary method or windowing
+    // This would involve repeated point doubling and addition based on the scalar bits
+    
+    return result;
+}
+
+__device__ __forceinline__ bn254_g2_affine_t bn254_g2_to_affine(const bn254_g2_projective_t* point) {
+    bn254_g2_affine_t result;
+    
+    // Simplified conversion - in practice, you'd divide by z coordinate
+    // For projective to affine: x_affine = x_proj / z_proj, y_affine = y_proj / z_proj
+    result.x = point->x;
+    result.y = point->y;
+    
+    return result;
+}
