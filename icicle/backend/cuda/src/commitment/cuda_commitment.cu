@@ -701,7 +701,7 @@ int cuda_bn254_kzg_commit(
         bn254_g1_projective_t* h_commitment = static_cast<bn254_g1_projective_t*>(commitment);
         
         // Perform BN254 KZG commitment
-        cudaError_t err = bn254_commitment::bn254_kzg_commit_cuda(
+        cudaError_t err = commitment::bn254_commitment::bn254_kzg_commit_cuda(
             h_coeffs, h_bases, h_commitment, poly_degree, config
         );
         
@@ -732,7 +732,7 @@ int cuda_bn254_ipa_commit(
         bn254_g1_projective_t* h_commitment = static_cast<bn254_g1_projective_t*>(commitment);
         
         // Perform BN254 IPA commitment
-        cudaError_t err = bn254_commitment::bn254_ipa_commit_cuda(
+        cudaError_t err = commitment::bn254_commitment::bn254_ipa_commit_cuda(
             h_coeffs, h_bases, h_commitment, poly_degree, config
         );
         
@@ -764,7 +764,7 @@ int cuda_bn254_verify_commitment(
         bool* h_result = static_cast<bool*>(result);
         
         // Perform BN254 commitment verification
-        cudaError_t err = bn254_commitment::bn254_verify_commitment_cuda(
+        cudaError_t err = commitment::bn254_commitment::bn254_verify_commitment_cuda(
             h_commitment, h_challenge, h_proof, h_result, config
         );
         
