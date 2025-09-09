@@ -89,11 +89,12 @@ __global__ void halo2_field_ntt_kernel(
     
     // Apply inverse scaling if needed
     if (inverse) {
+        halo2_specializations::Halo2Fr zero = halo2_specializations::Halo2FieldOps::zero();
         halo2_specializations::Halo2Fr n_inv = halo2_specializations::Halo2FieldOps::inv(
-            &halo2_specializations::Halo2FieldOps::zero() // Placeholder - would need actual n
+            &zero // Placeholder - would need actual n
         );
         
-        for (int i = tid; i < n; i += stride) {
+        for (int i = tid; i < n; i += blockDim.x * gridDim.x) {
             data[i] = halo2_specializations::Halo2FieldOps::mul(&data[i], &n_inv);
         }
     }
@@ -281,7 +282,7 @@ int cuda_halo2_field_ntt(
     try {
         // Create NTT configuration
         ntt::NTTConfig config;
-        config.num_threads = num_threads;
+        config.num_threads_per_block = num_threads;
         config.stream = stream;
         config.is_async = (stream != 0);
         
@@ -314,7 +315,7 @@ int cuda_halo2_field_poly_eval(
     try {
         // Create NTT configuration
         ntt::NTTConfig config;
-        config.num_threads = num_threads;
+        config.num_threads_per_block = num_threads;
         config.stream = stream;
         config.is_async = (stream != 0);
         
