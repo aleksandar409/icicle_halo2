@@ -23,7 +23,6 @@ include_directories(${CUDA_INCLUDE_DIRS})
 # Source files - complete CUDA backend with all operations and real Halo2 arithmetic
 set(CUDA_SOURCES
     src/cuda_device_api.cu
-    src/halo2_bn254_arithmetic.cu
     src/field/cuda_mont.cu
     src/field/cuda_vec_ops.cu
     src/msm/cuda_msm.cu
