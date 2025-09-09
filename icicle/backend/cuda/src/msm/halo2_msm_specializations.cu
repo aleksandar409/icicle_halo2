@@ -24,16 +24,15 @@ __global__ void halo2_g1_msm_bucket_kernel(
     halo2_specializations::Halo2G1Projective* buckets
 ) {
     int tid = blockIdx.x * blockDim.x + threadIdx.x;
-    int stride = blockDim.x * gridDim.x;
     
     // Initialize buckets using Halo2 curve operations
-    for (int i = tid; i < num_buckets; i += stride) {
+    for (int i = tid; i < num_buckets; i += blockDim.x * gridDim.x) {
         buckets[i] = halo2_specializations::Halo2CurveOps::g1_zero();
     }
     __syncthreads();
     
     // Accumulate points into buckets using real Halo2 arithmetic
-    for (int i = tid; i < num_points; i += stride) {
+    for (int i = tid; i < num_points; i += blockDim.x * gridDim.x) {
         halo2_specializations::Halo2Fr scalar = scalars[i];
         halo2_specializations::Halo2G1Projective point = points[i];
         
@@ -54,7 +53,6 @@ __global__ void halo2_g1_msm_accumulate_kernel(
     halo2_specializations::Halo2G1Projective* result
 ) {
     int tid = blockIdx.x * blockDim.x + threadIdx.x;
-    int stride = blockDim.x * gridDim.x;
     
     halo2_specializations::Halo2G1Projective sum = halo2_specializations::Halo2CurveOps::g1_zero();
     halo2_specializations::Halo2G1Projective running_sum = halo2_specializations::Halo2CurveOps::g1_zero();
@@ -81,16 +79,15 @@ __global__ void halo2_g2_msm_bucket_kernel(
     halo2_specializations::Halo2G2Projective* buckets
 ) {
     int tid = blockIdx.x * blockDim.x + threadIdx.x;
-    int stride = blockDim.x * gridDim.x;
     
     // Initialize buckets using Halo2 curve operations
-    for (int i = tid; i < num_buckets; i += stride) {
+    for (int i = tid; i < num_buckets; i += blockDim.x * gridDim.x) {
         buckets[i] = halo2_specializations::Halo2CurveOps::g2_zero();
     }
     __syncthreads();
     
     // Accumulate points into buckets using real Halo2 arithmetic
-    for (int i = tid; i < num_points; i += stride) {
+    for (int i = tid; i < num_points; i += blockDim.x * gridDim.x) {
         halo2_specializations::Halo2Fr scalar = scalars[i];
         halo2_specializations::Halo2G2Projective point = points[i];
         
@@ -111,7 +108,6 @@ __global__ void halo2_g2_msm_accumulate_kernel(
     halo2_specializations::Halo2G2Projective* result
 ) {
     int tid = blockIdx.x * blockDim.x + threadIdx.x;
-    int stride = blockDim.x * gridDim.x;
     
     halo2_specializations::Halo2G2Projective sum = halo2_specializations::Halo2CurveOps::g2_zero();
     halo2_specializations::Halo2G2Projective running_sum = halo2_specializations::Halo2CurveOps::g2_zero();
@@ -352,8 +348,6 @@ int cuda_halo2_g1_msm(
             static_cast<const halo2_specializations::Halo2Fr*>(scalars);
         const halo2_specializations::Halo2G1Projective* h_points = 
             static_cast<const halo2_specializations::Halo2G1Projective*>(points);
-        halo2_specializations::Halo2G1Projective* h_result = 
-            static_cast<halo2_specializations::Halo2G1Projective*>(result);
         
         // Perform Halo2 G1 MSM
         msm::MSMResult msm_result = halo2_msm::halo2_g1_msm_cuda(
@@ -386,8 +380,6 @@ int cuda_halo2_g2_msm(
             static_cast<const halo2_specializations::Halo2Fr*>(scalars);
         const halo2_specializations::Halo2G2Projective* h_points = 
             static_cast<const halo2_specializations::Halo2G2Projective*>(points);
-        halo2_specializations::Halo2G2Projective* h_result = 
-            static_cast<halo2_specializations::Halo2G2Projective*>(result);
         
         // Perform Halo2 G2 MSM
         msm::MSMResult msm_result = halo2_msm::halo2_g2_msm_cuda(

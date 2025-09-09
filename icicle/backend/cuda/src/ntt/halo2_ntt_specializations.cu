@@ -67,11 +67,23 @@ __global__ void halo2_field_ntt_kernel(
     }
     __syncthreads();
     
-    // NTT computation
+    // NTT computation - simplified version without nested kernel launches
+    // In a real implementation, this would be restructured to avoid device kernel launches
     for (int step = 1; step < n; step <<= 1) {
-        halo2_field_ntt_butterfly_kernel<<<gridDim.x, blockDim.x>>>(
-            data, n, step, twiddles
-        );
+        // Perform butterfly operations directly in this kernel
+        for (int i = tid; i < n / 2; i += stride) {
+            int j = i + step;
+            int k = i;
+            
+            // Get twiddle factor
+            halo2_specializations::Halo2Fr w = twiddles[i * step];
+            
+            // Butterfly operation using Halo2 field arithmetic
+            halo2_specializations::Halo2Fr temp = data[k];
+            data[k] = halo2_specializations::Halo2FieldOps::add(&data[k], &data[j]);
+            data[j] = halo2_specializations::Halo2FieldOps::sub(&temp, &data[j]);
+            data[j] = halo2_specializations::Halo2FieldOps::mul(&data[j], &w);
+        }
         __syncthreads();
     }
     
@@ -100,7 +112,7 @@ NTTResult halo2_field_ntt_cuda(
     result.success = false;
     
     // Calculate kernel parameters
-    int num_threads = config.num_threads;
+    int num_threads = config.num_threads_per_block;
     int num_blocks = (n + num_threads - 1) / num_threads;
     
     // Allocate device memory for twiddles
@@ -191,7 +203,7 @@ NTTResult halo2_field_poly_eval_cuda(
     result.success = false;
     
     // Calculate kernel parameters
-    int num_threads = config.num_threads;
+    int num_threads = config.num_threads_per_block;
     int num_blocks = (num_points + num_threads - 1) / num_threads;
     
     // Allocate device memory

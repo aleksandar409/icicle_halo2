@@ -188,7 +188,8 @@ __device__ __forceinline__ bn254_fr_t bn254_fr_inv(const bn254_fr_t* a) {
 }
 
 __device__ __forceinline__ bn254_fr_t bn254_fr_neg(const bn254_fr_t* a) {
-    return bn254_fr_sub(&bn254_fr_zero(), a);
+    bn254_fr_t zero = bn254_fr_zero();
+    return bn254_fr_sub(&zero, a);
 }
 
 // Base field arithmetic functions
@@ -265,7 +266,8 @@ __device__ __forceinline__ bn254_fq_t bn254_fq_inv(const bn254_fq_t* a) {
 }
 
 __device__ __forceinline__ bn254_fq_t bn254_fq_neg(const bn254_fq_t* a) {
-    return bn254_fq_sub(&bn254_fq_zero(), a);
+    bn254_fq_t zero = bn254_fq_zero();
+    return bn254_fq_sub(&zero, a);
 }
 
 // G1 point arithmetic functions
