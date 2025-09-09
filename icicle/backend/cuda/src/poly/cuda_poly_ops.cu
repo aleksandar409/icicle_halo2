@@ -5,6 +5,7 @@
 #include <chrono>
 
 #include "poly/cuda_poly_config.cuh"
+#include "halo2_types.h"
 
 namespace poly_ops {
 
@@ -305,6 +306,200 @@ template cudaError_t poly_evaluate_cuda<int>(const int* coeffs, const int* point
 template cudaError_t poly_commit_cuda<int, int>(const int* coeffs, const int* bases, int* commitment, int poly_degree, const PolyOpsConfig& config);
 template cudaError_t poly_interpolate_cuda<int>(const int* x_values, const int* y_values, int* coeffs, int degree, const PolyOpsConfig& config);
 
+// Specialized BN254 polynomial operations
+namespace bn254_poly {
+
+// Specialized BN254 polynomial evaluation kernel
+__global__ void bn254_poly_evaluate_kernel(
+    const bn254_fr_t* coeffs,
+    const bn254_fr_t* points,
+    bn254_fr_t* results,
+    int poly_degree,
+    int num_points
+) {
+    int tid = blockIdx.x * blockDim.x + threadIdx.x;
+    
+    for (int i = tid; i < num_points; i += blockDim.x * gridDim.x) {
+        bn254_fr_t point = points[i];
+        bn254_fr_t result = coeffs[poly_degree];
+        
+        // Horner's method using real BN254 field arithmetic
+        for (int j = poly_degree - 1; j >= 0; j--) {
+            bn254_fr_t temp = bn254_fr_mul(&result, &point);
+            result = bn254_fr_add(&temp, &coeffs[j]);
+        }
+        
+        results[i] = result;
+    }
+}
+
+// Specialized BN254 polynomial commitment kernel
+__global__ void bn254_poly_commit_kernel(
+    const bn254_fr_t* coeffs,
+    const bn254_g1_projective_t* bases,
+    bn254_g1_projective_t* commitment,
+    int poly_degree
+) {
+    int tid = blockIdx.x * blockDim.x + threadIdx.x;
+    
+    // Initialize commitment
+    if (tid == 0) {
+        *commitment = bn254_g1_projective_zero();
+    }
+    __syncthreads();
+    
+    // Accumulate commitment using real BN254 arithmetic
+    for (int i = tid; i <= poly_degree; i += blockDim.x * gridDim.x) {
+        bn254_g1_projective_t term = bn254_g1_mul_scalar(&bases[i], &coeffs[i]);
+        *commitment = bn254_g1_add(commitment, &term);
+    }
+}
+
+// Specialized BN254 polynomial evaluation function
+cudaError_t bn254_poly_evaluate_cuda(
+    const bn254_fr_t* coeffs,
+    const bn254_fr_t* points,
+    bn254_fr_t* results,
+    int poly_degree,
+    int num_points,
+    const PolyOpsConfig& config
+) {
+    cudaError_t err;
+    
+    // Calculate kernel parameters
+    int num_threads = config.num_threads_per_block;
+    int num_blocks = (num_points + num_threads - 1) / num_threads;
+    
+    // Allocate device memory
+    bn254_fr_t* d_coeffs;
+    bn254_fr_t* d_points;
+    bn254_fr_t* d_results;
+    
+    size_t coeff_size = (poly_degree + 1) * sizeof(bn254_fr_t);
+    size_t point_size = num_points * sizeof(bn254_fr_t);
+    size_t result_size = num_points * sizeof(bn254_fr_t);
+    
+    err = cudaMalloc(&d_coeffs, coeff_size);
+    if (err != cudaSuccess) return err;
+    
+    err = cudaMalloc(&d_points, point_size);
+    if (err != cudaSuccess) {
+        cudaFree(d_coeffs);
+        return err;
+    }
+    
+    err = cudaMalloc(&d_results, result_size);
+    if (err != cudaSuccess) {
+        cudaFree(d_coeffs);
+        cudaFree(d_points);
+        return err;
+    }
+    
+    // Copy input data to device
+    err = cudaMemcpyAsync(d_coeffs, coeffs, coeff_size, cudaMemcpyHostToDevice, config.stream);
+    if (err != cudaSuccess) goto cleanup;
+    
+    err = cudaMemcpyAsync(d_points, points, point_size, cudaMemcpyHostToDevice, config.stream);
+    if (err != cudaSuccess) goto cleanup;
+    
+    // Launch specialized BN254 polynomial evaluation kernel
+    bn254_poly_evaluate_kernel<<<num_blocks, num_threads, 0, config.stream>>>(
+        d_coeffs, d_points, d_results, poly_degree, num_points
+    );
+    
+    err = cudaGetLastError();
+    if (err != cudaSuccess) goto cleanup;
+    
+    // Copy results back to host
+    err = cudaMemcpyAsync(results, d_results, result_size, cudaMemcpyDeviceToHost, config.stream);
+    if (err != cudaSuccess) goto cleanup;
+    
+    // Synchronize if not async
+    if (!config.is_async) {
+        err = cudaStreamSynchronize(config.stream);
+    }
+    
+cleanup:
+    cudaFree(d_coeffs);
+    cudaFree(d_points);
+    cudaFree(d_results);
+    
+    return err;
+}
+
+// Specialized BN254 polynomial commitment function
+cudaError_t bn254_poly_commit_cuda(
+    const bn254_fr_t* coeffs,
+    const bn254_g1_projective_t* bases,
+    bn254_g1_projective_t* commitment,
+    int poly_degree,
+    const PolyOpsConfig& config
+) {
+    cudaError_t err;
+    
+    // Calculate kernel parameters
+    int num_threads = config.num_threads_per_block;
+    int num_blocks = (poly_degree + 1 + num_threads - 1) / num_threads;
+    
+    // Allocate device memory
+    bn254_fr_t* d_coeffs;
+    bn254_g1_projective_t* d_bases;
+    bn254_g1_projective_t* d_commitment;
+    
+    size_t coeff_size = (poly_degree + 1) * sizeof(bn254_fr_t);
+    size_t base_size = (poly_degree + 1) * sizeof(bn254_g1_projective_t);
+    size_t commit_size = sizeof(bn254_g1_projective_t);
+    
+    err = cudaMalloc(&d_coeffs, coeff_size);
+    if (err != cudaSuccess) return err;
+    
+    err = cudaMalloc(&d_bases, base_size);
+    if (err != cudaSuccess) {
+        cudaFree(d_coeffs);
+        return err;
+    }
+    
+    err = cudaMalloc(&d_commitment, commit_size);
+    if (err != cudaSuccess) {
+        cudaFree(d_coeffs);
+        cudaFree(d_bases);
+        return err;
+    }
+    
+    // Copy input data to device
+    err = cudaMemcpyAsync(d_coeffs, coeffs, coeff_size, cudaMemcpyHostToDevice, config.stream);
+    if (err != cudaSuccess) goto cleanup;
+    
+    err = cudaMemcpyAsync(d_bases, bases, base_size, cudaMemcpyHostToDevice, config.stream);
+    if (err != cudaSuccess) goto cleanup;
+    
+    // Launch specialized BN254 polynomial commitment kernel
+    bn254_poly_commit_kernel<<<num_blocks, num_threads, 0, config.stream>>>(
+        d_coeffs, d_bases, d_commitment, poly_degree
+    );
+    
+    err = cudaGetLastError();
+    if (err != cudaSuccess) goto cleanup;
+    
+    // Copy result back to host
+    err = cudaMemcpyAsync(commitment, d_commitment, commit_size, cudaMemcpyDeviceToHost, config.stream);
+    if (err != cudaSuccess) goto cleanup;
+    
+    // Synchronize if not async
+    if (!config.is_async) {
+        err = cudaStreamSynchronize(config.stream);
+    }
+    
+cleanup:
+    cudaFree(d_coeffs);
+    cudaFree(d_bases);
+    cudaFree(d_commitment);
+    
+    return err;
+}
+
+} // namespace bn254_poly
+
 } // namespace poly_ops
 
 // C interface for polynomial operations
@@ -358,6 +553,70 @@ int cuda_poly_interpolate(
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "Poly interpolate error: " << e.what() << std::endl;
+        return -1;
+    }
+}
+
+// BN254 polynomial operations C interface
+int cuda_bn254_poly_evaluate(
+    const void* coeffs,
+    const void* points,
+    void* results,
+    int poly_degree,
+    int num_points,
+    int num_threads,
+    cudaStream_t stream
+) {
+    try {
+        // Create polynomial configuration
+        poly_ops::PolyOpsConfig config;
+        config.num_threads_per_block = num_threads;
+        config.stream = stream;
+        config.is_async = (stream != 0);
+        
+        // Cast pointers to BN254 types
+        const bn254_fr_t* h_coeffs = static_cast<const bn254_fr_t*>(coeffs);
+        const bn254_fr_t* h_points = static_cast<const bn254_fr_t*>(points);
+        bn254_fr_t* h_results = static_cast<bn254_fr_t*>(results);
+        
+        // Perform BN254 polynomial evaluation
+        cudaError_t err = bn254_poly::bn254_poly_evaluate_cuda(
+            h_coeffs, h_points, h_results, poly_degree, num_points, config
+        );
+        
+        return (err == cudaSuccess) ? 0 : -1;
+    } catch (...) {
+        return -1;
+    }
+}
+
+int cuda_bn254_poly_commit(
+    const void* coeffs,
+    const void* bases,
+    void* commitment,
+    int poly_degree,
+    int num_threads,
+    cudaStream_t stream
+) {
+    try {
+        // Create polynomial configuration
+        poly_ops::PolyOpsConfig config;
+        config.num_threads_per_block = num_threads;
+        config.stream = stream;
+        config.is_async = (stream != 0);
+        
+        // Cast pointers to BN254 types
+        const bn254_fr_t* h_coeffs = static_cast<const bn254_fr_t*>(coeffs);
+        const bn254_g1_projective_t* h_bases = static_cast<const bn254_g1_projective_t*>(bases);
+        bn254_g1_projective_t* h_commitment = static_cast<bn254_g1_projective_t*>(commitment);
+        
+        // Perform BN254 polynomial commitment
+        cudaError_t err = bn254_poly::bn254_poly_commit_cuda(
+            h_coeffs, h_bases, h_commitment, poly_degree, config
+        );
+        
+        return (err == cudaSuccess) ? 0 : -1;
+    } catch (...) {
         return -1;
     }
 }
