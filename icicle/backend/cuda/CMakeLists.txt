@@ -27,7 +27,9 @@ set(CUDA_SOURCES
     src/field/cuda_vec_ops.cu
     src/msm/cuda_msm.cu
     src/msm/cuda_msm_g2.cu
+    src/msm/halo2_msm_specializations.cu
     src/ntt/cuda_ntt.cu
+    src/ntt/halo2_ntt_specializations.cu
     src/poly/cuda_poly_ops.cu
     src/commitment/cuda_commitment.cu
     src/constraint/cuda_constraint_eval.cu
