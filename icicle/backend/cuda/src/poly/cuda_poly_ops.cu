@@ -580,7 +580,7 @@ int cuda_bn254_poly_evaluate(
         bn254_fr_t* h_results = static_cast<bn254_fr_t*>(results);
         
         // Perform BN254 polynomial evaluation
-        cudaError_t err = bn254_poly::bn254_poly_evaluate_cuda(
+        cudaError_t err = poly_ops::bn254_poly::bn254_poly_evaluate_cuda(
             h_coeffs, h_points, h_results, poly_degree, num_points, config
         );
         
@@ -611,7 +611,7 @@ int cuda_bn254_poly_commit(
         bn254_g1_projective_t* h_commitment = static_cast<bn254_g1_projective_t*>(commitment);
         
         // Perform BN254 polynomial commitment
-        cudaError_t err = bn254_poly::bn254_poly_commit_cuda(
+        cudaError_t err = poly_ops::bn254_poly::bn254_poly_commit_cuda(
             h_coeffs, h_bases, h_commitment, poly_degree, config
         );
         
