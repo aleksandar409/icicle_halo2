@@ -60,3 +60,10 @@ install(TARGETS icicle_backend_cuda_halo2
     LIBRARY DESTINATION lib
     ARCHIVE DESTINATION lib
 )
+
+# Add tests if requested
+option(BUILD_TESTS "Build tests" OFF)
+if(BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()

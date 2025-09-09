@@ -27,7 +27,8 @@ cmake .. \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_CUDA_ARCHITECTURES="70;75;80;86" \
     -DCMAKE_CUDA_COMPILER=nvcc \
-    -DCMAKE_CXX_COMPILER=g++
+    -DCMAKE_CXX_COMPILER=g++ \
+    -DBUILD_TESTS=ON
 
 # Build
 echo "Building..."
@@ -43,9 +44,14 @@ else
 fi
 
 # Run tests if available
-if [ -f "test_cuda_backend" ]; then
-    echo "Running tests..."
-    ./test_cuda_backend
+if [ -f "tests/test_halo2_cuda_backend" ]; then
+    echo "Running correctness tests..."
+    ./tests/test_halo2_cuda_backend
+fi
+
+if [ -f "tests/benchmark_halo2_cuda" ]; then
+    echo "Running performance benchmarks..."
+    ./tests/benchmark_halo2_cuda
 fi
 
 echo "Build complete!"
