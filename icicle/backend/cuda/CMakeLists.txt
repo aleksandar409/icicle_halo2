@@ -28,25 +28,24 @@ set(CUDA_SOURCES
     src/constraint/cuda_constraint_eval.cu
 )
 
-# Create shared library
+# Create shared library with explicit CUDA settings
 cuda_add_library(icicle_backend_cuda_halo2 SHARED ${CUDA_SOURCES})
 
-# Set output directory
+# Set output directory and CUDA properties
 set_target_properties(icicle_backend_cuda_halo2 PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../../lib
-    CUDA_SEPARABLE_COMPILATION ON
+    CUDA_SEPARABLE_COMPILATION OFF
+    CUDA_RESOLVE_DEVICE_SYMBOLS OFF
 )
 
-# Link CUDA libraries
+# Link only essential CUDA libraries
 target_link_libraries(icicle_backend_cuda_halo2
     ${CUDA_LIBRARIES}
-    ${CUDA_CUBLAS_LIBRARIES}
-    ${CUDA_CURAND_LIBRARIES}
 )
 
-# Compiler flags
+# Set CUDA compiler flags to avoid linking issues
 set_target_properties(icicle_backend_cuda_halo2 PROPERTIES
-    CUDA_NVCC_FLAGS "-O3 -use_fast_math -lineinfo"
+    CUDA_NVCC_FLAGS "-O3 -use_fast_math -lineinfo --device-link"
 )
 
 # Install target
